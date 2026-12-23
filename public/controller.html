@@ -14,6 +14,7 @@ html,body{margin:0;height:100%;overflow:hidden;touch-action:none;background:#0a0
 #msg button{font:inherit;font-size:20px;padding:12px 34px;border-radius:99px;border:0;background:#16b57d;color:#fff}
 #hud{position:fixed;top:8px;left:0;right:0;text-align:center;font-size:14px;pointer-events:none;z-index:2}
 #bar{width:50%;max-width:260px;height:10px;background:#333;border-radius:9px;margin:4px auto;overflow:hidden}
+#ammo{font-size:15px;margin-top:2px}
 #hp{height:100%;width:100%;background:#16b57d;transition:width .15s}
 .pad{position:fixed;top:0;bottom:0;width:50%}
 #L{left:0}#R{right:0}
@@ -27,7 +28,7 @@ html,body{margin:0;height:100%;overflow:hidden;touch-action:none;background:#0a0
 <body>
 <div id="rot">📱↻ گوشی را افقی بگیرید</div>
 <div id="msg"><div>🔫 Shooter Royal</div><input id="name" placeholder="اسم تو" maxlength="12"><button id="join">ورود</button></div>
-<div id="hud"><span id="who"></span><div id="bar"><div id="hp"></div></div></div>
+<div id="hud"><span id="who"></span><div id="ammo"></div><div id="bar"><div id="hp"></div></div></div>
 <div class="pad" id="L"><div class="stick"><i></i></div><div class="hint">حرکت</div></div>
 <div class="pad" id="R"><div class="stick"><i></i></div><div class="hint">نشانه‌گیری و شلیک</div></div>
 <script>
@@ -44,6 +45,8 @@ function connect(){
     if(m.t==='welcome'){pid=sessionStorage.pid=m.id;$('msg').className='hide';}
     else if(m.t==='error'){pid=null;delete sessionStorage.pid;showMsg(m.msg,true);ws.onclose=null}
     else if(m.t==='state'){color=m.color;$('who').textContent=m.name;$('who').style.color=m.color;$('hp').style.width=m.hp+'%';$('hp').style.background=m.hp>50?'#16b57d':m.hp>25?'#f5b800':'#ff4d4d';
+      $('ammo').textContent='🔫 '+m.ammo+'/'+m.maxAmmo+(m.shield>0?'  🛡️'+m.shield:'')+(m.speed?'  ⚡':'')+(m.rapid?'  🔥':'');
+      $('ammo').style.color=m.ammo===0?'#ff4d4d':'#fff';
       if(m.alive===false)$('who').textContent=m.name+' 💀';}
     else if(m.t==='msg'){showMsg(m.text);}
     else if(m.t==='hide'){$('msg').className='hide';}
