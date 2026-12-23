@@ -30,23 +30,24 @@ function buildNums() {
 buildNums();
 function show(id) { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id)); }
 
+let reconnecting = false;
 function connectHost() {
   ws = new WebSocket(`ws://${location.host}/?role=host`);
-  ws.onopen = () => ws.send(JSON.stringify({ t: 'setup', slots, locked: false }));
+  ws.onopen = () => ws.send(JSON.stringify({ t: 'setup', slots, locked: state === 'game' || state === 'over', keep: reconnecting }));
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
     if (m.t === 'join') { lobby[m.id] = m.name; if (state === 'game') return; renderLobby(); }
     else if (m.t === 'leave') {
       delete lobby[m.id];
       const p = players.find(p => p.id === m.id);
-      if (p && state === 'game') p.hp = 0;
+      if (p) p.in = { move: { x: 0, y: 0 }, aim: { x: 0, y: 0 }, fire: false };
       renderLobby();
     } else if (m.t === 'input') {
       const p = players.find(p => p.id === m.id);
       if (p) p.in = m;
     }
   };
-  ws.onclose = () => { if (state !== 'setup') setTimeout(connectHost, 1000); };
+  ws.onclose = () => { if (state !== 'setup') { reconnecting = true; setTimeout(connectHost, 1000); } };
 }
 const to = (id, msg) => ws.send(JSON.stringify({ t: 'to', id, msg }));
 
@@ -54,9 +55,9 @@ $('go').onclick = async () => {
   teamsMode = $('teams').checked; lobby = {}; state = 'lobby';
   const info = await (await fetch('/api/info')).json();
   $('qr').src = info.qr; $('url').textContent = info.joinUrl;
-  show('lobby'); connectHost(); renderLobby();
+  show('lobby'); reconnecting = false; connectHost(); renderLobby();
 };
-$('back').onclick = () => { state = 'setup'; if (ws) ws.close(); show('setup'); };
+$('back').onclick = () => { reconnecting = false; state = 'setup'; if (ws) ws.close(); show('setup'); };
 function renderLobby() {
   const n = Object.keys(lobby).length;
   $('count').textContent = `${n.toLocaleString('fa-IR')} از ${slots.toLocaleString('fa-IR')} بازیکن وصل شدند`;
@@ -174,7 +175,7 @@ function endGame(w) {
   players.forEach(p => to(p.id, { t: 'msg', text: w && w.team === p.team ? '🏆 بردی!' : 'باختی 😅' }));
 }
 $('again').onclick = () => { $('over').style.display = 'none'; if (ws.readyState === 1) startGame(); };
-$('menu').onclick = () => { $('over').style.display = 'none'; state = 'setup'; ws.close(); show('setup'); };
+$('menu').onclick = () => { reconnecting = false; $('over').style.display = 'none'; state = 'setup'; ws.close(); show('setup'); };
 
 function loop(t) {
   const dt = Math.min(.05, (t - last) / 1000); last = t;

@@ -45,6 +45,7 @@ wss.on('connection', (ws, req) => {
     if (host) { try { host.close(); } catch {} }
     host = ws;
     phones.forEach((p, id) => { send(host, { t: 'join', id, name: p.name }); });
+    ws.alive = undefined;
     ws.on('message', raw => {
       let m; try { m = JSON.parse(raw); } catch { return; }
       if (m.t === 'setup') { slots = m.slots; locked = !!m.locked; if (!m.keep) { phones.forEach(p => p.close()); phones.clear(); } }
@@ -60,12 +61,11 @@ wss.on('connection', (ws, req) => {
   const name = (q.get('name') || '').slice(0, 12);
   const existing = phones.get(id);
   if (!host) { send(ws, { t: 'error', msg: 'صفحه اصلی بازی باز نیست' }); return ws.close(); }
-  if (existing && existing.readyState !== 1) phones.delete(id);
   if (!phones.has(id)) {
     if (locked) { send(ws, { t: 'error', msg: 'بازی شروع شده است' }); return ws.close(); }
     id = 1; while (phones.has(id)) id++;
     if (id > slots) { send(ws, { t: 'error', msg: 'ظرفیت بازی پر است' }); return ws.close(); }
-  } else { try { phones.get(id).close(); } catch {} }
+  } else { const old = phones.get(id); clearTimeout(old.grace); old.replaced = true; try { old.close(); } catch {} }
   ws.name = name || `بازیکن ${id}`;
   phones.set(id, ws);
   send(ws, { t: 'welcome', id });
@@ -74,10 +74,24 @@ wss.on('connection', (ws, req) => {
     let m; try { m = JSON.parse(raw); } catch { return; }
     m.id = id; send(host, m);
   });
+  ws.alive = true; ws.on('pong', () => { ws.alive = true; });
   ws.on('close', () => {
-    if (phones.get(id) === ws) { phones.delete(id); send(host, { t: 'leave', id }); }
+    // keep the slot for a while so the phone can reconnect (screen lock, Wi-Fi blip)
+    if (phones.get(id) !== ws || ws.replaced) return;
+    ws.grace = setTimeout(() => {
+      if (phones.get(id) === ws) { phones.delete(id); send(host, { t: 'leave', id }); }
+    }, locked ? 30000 : 6000);
   });
 });
+
+// heartbeat: keeps connections alive and detects dead ones
+setInterval(() => {
+  wss.clients.forEach(ws => {
+    if (ws.alive === false) return ws.terminate();
+    if (ws.alive !== undefined) ws.alive = false;
+    try { ws.ping(); } catch {}
+  });
+}, 10000);
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`\n  Shooter Royal\n  Open on laptop:  http://localhost:${PORT}\n  Phones join at:  ${JOIN_URL}\n`);

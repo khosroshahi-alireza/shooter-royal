@@ -34,12 +34,14 @@ html,body{margin:0;height:100%;overflow:hidden;touch-action:none;background:#0a0
 <script>
 const $=id=>document.getElementById(id);
 const input={move:{x:0,y:0},aim:{x:0,y:0},fire:false};
-let ws, pid=sessionStorage.pid, color='#fff';
+let rt,ws, pid=sessionStorage.pid, color='#fff';
 $('name').value=localStorage.name||'';
 function showMsg(t,btn){ $('msg').className=''; $('msg').innerHTML='<div>'+t+'</div>'+(btn?'<button onclick="connect()">تلاش دوباره</button>':''); }
 function connect(){
   localStorage.name=$('name')?.value||localStorage.name||'';
   const q=new URLSearchParams({name:localStorage.name||''}); if(pid) q.set('id',pid);
+  if(ws){ws.onclose=null;try{ws.close()}catch(e){}}
+  clearTimeout(rt);
   ws=new WebSocket(`ws://${location.host}/?${q}`);
   ws.onmessage=e=>{const m=JSON.parse(e.data);
     if(m.t==='welcome'){pid=sessionStorage.pid=m.id;$('msg').className='hide';}
@@ -52,7 +54,8 @@ function connect(){
     else if(m.t==='hide'){$('msg').className='hide';}
     else if(m.t==='vibrate'&&navigator.vibrate)navigator.vibrate(m.ms||80);
   };
-  ws.onclose=()=>showMsg('اتصال قطع شد',true);
+  ws.onclose=()=>{ if(pid){ $('who').textContent='در حال اتصال مجدد…'; rt=setTimeout(connect,1000);} else showMsg('اتصال قطع شد',true); };
+  ws.onopen=()=>{ try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){} };
 }
 $('join').onclick=connect;
 setInterval(()=>{ if(ws&&ws.readyState===1) ws.send(JSON.stringify({t:'input',...input})); },33);
@@ -69,6 +72,7 @@ function stick(el,onMove,onEnd){
 }
 stick($('L'),(x,y)=>{input.move={x,y}},()=>{input.move={x:0,y:0}});
 stick($('R'),(x,y)=>{input.aim={x,y};input.fire=Math.hypot(x,y)>0.25},()=>{input.fire=false;});
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&pid&&(!ws||ws.readyState>1)) connect(); else if(!document.hidden&&navigator.wakeLock) navigator.wakeLock.request('screen').catch(()=>{}); });
 if(sessionStorage.pid){connect();}
 </script>
 </body>
